@@ -168,29 +168,46 @@ say "14/14  Optional: silence broken USB ports (they can block sleep and Bluetoo
 # A port that fails to enumerate keeps the USB hub busy forever: suspend fails with
 # "Device or resource busy" and udev can hang at boot, so btusb loads hours late.
 # early_stop makes the kernel give up on that port after one failed round.
-# It must be set by a service that runs before udevd: a udev rule can't do it,
-# because udev's own usb1 worker is the one that gets stuck.
+# A udev rule can't set it: udev's own usb1 worker is the one that gets stuck.
+# The initramfs early hook sets it before the disk password prompt, so the slow
+# retry round in progress ends early; the service is a fallback after switch-root.
 mapfile -t bad_ports < <(journalctl -b -k --no-pager 2>/dev/null \
   | grep -oE 'usb[0-9]+-port[0-9]+: unable to enumerate USB device' \
   | cut -d: -f1 | sort | uniq -c | awk '$1 >= 3 {print $2}')
 if (( ${#bad_ports[@]} )); then
   read -rp "   These USB ports keep failing: ${bad_ports[*]}. Silence them? [y/N] " a
   if [[ "$a" =~ ^[yY]$ ]]; then
+    paths=()
+    for p in "${bad_ports[@]}"; do
+      bus=${p%%-port*}; hub="${bus#usb}-0:1.0"
+      paths+=("/sys/bus/usb/devices/$bus/$hub/$p/early_stop")
+    done
+
     unit=/etc/systemd/system/silence-broken-usb-ports.service
     {
       printf '%s\n' "[Unit]" "Description=Stop retrying broken USB ports (they block suspend and udev)" \
         "DefaultDependencies=no" "Before=systemd-udevd.service systemd-udev-trigger.service sysinit.target" \
         "" "[Service]" "Type=oneshot"
-      for p in "${bad_ports[@]}"; do
-        bus=${p%%-port*}; hub="${bus#usb}-0:1.0"
-        echo "ExecStart=/bin/sh -c 'echo 1 > /sys/bus/usb/devices/$bus/$hub/$p/early_stop'"
-      done
+      for f in "${paths[@]}"; do echo "ExecStart=/bin/sh -c 'echo 1 > $f'"; done
       printf '%s\n' "" "[Install]" "WantedBy=sysinit.target"
     } | sudo tee "$unit" >/dev/null
     sudo rm -f /etc/udev/rules.d/90-broken-usb-ports.rules
     sudo systemctl daemon-reload
     sudo systemctl enable --now silence-broken-usb-ports.service >/dev/null 2>&1
-    ok "silenced ${bad_ports[*]} (undo: sudo systemctl disable silence-broken-usb-ports, delete $unit)"
+
+    sudo mkdir -p /etc/initcpio/install /etc/initcpio/hooks
+    printf '%s\n' '#!/bin/bash' '' 'build() {' '    add_runscript' '}' '' 'help() {' \
+      '    echo "Sets early_stop on broken USB ports at the start of boot."' '}' \
+      | sudo tee /etc/initcpio/install/silence-usb-ports >/dev/null
+    {
+      printf '%s\n' '#!/usr/bin/ash' '' 'run_earlyhook() {'
+      for f in "${paths[@]}"; do echo "    echo 1 > $f 2>/dev/null"; done
+      echo '}'
+    } | sudo tee /etc/initcpio/hooks/silence-usb-ports >/dev/null
+    echo '[[ " ${HOOKS[*]} " == *" silence-usb-ports "* ]] || HOOKS=("${HOOKS[0]}" silence-usb-ports "${HOOKS[@]:1}")' \
+      | sudo tee /etc/mkinitcpio.conf.d/zz-silence-usb-ports.conf >/dev/null
+    sudo limine-mkinitcpio >/dev/null 2>&1 || sudo mkinitcpio -P >/dev/null
+    ok "silenced ${bad_ports[*]} (undo: see README, 'Sleep only locks the screen')"
   fi
 else
   ok "no broken USB ports found"
