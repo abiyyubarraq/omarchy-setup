@@ -178,7 +178,7 @@ if (( ${#bad_ports[@]} )); then
     : | sudo tee "$rules" >/dev/null
     for p in "${bad_ports[@]}"; do
       bus=${p%%-port*}; hub="${bus#usb}-0:1.0"
-      echo "ACTION==\"bind\", SUBSYSTEM==\"usb\", KERNEL==\"$hub\", DRIVER==\"hub\", RUN+=\"/bin/sh -c 'echo 1 > /sys%p/$p/early_stop'\"" \
+      echo "ACTION==\"add|bind\", SUBSYSTEM==\"usb\", KERNEL==\"$hub\", DRIVER==\"hub\", RUN+=\"/bin/sh -c 'echo 1 > /sys%p/$p/early_stop'\"" \
         | sudo tee -a "$rules" >/dev/null
       echo 1 | sudo tee "/sys/bus/usb/devices/$bus/$hub/$p/early_stop" >/dev/null
     done
