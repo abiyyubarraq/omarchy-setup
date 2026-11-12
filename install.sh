@@ -164,6 +164,31 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+say "14/14  Optional: silence broken USB ports (they can block sleep and Bluetooth)"
+# A port that fails to enumerate keeps the USB hub busy forever: suspend fails with
+# "Device or resource busy" and udev can hang at boot, so btusb loads hours late.
+# early_stop makes the kernel give up on that port after one failed round.
+mapfile -t bad_ports < <(journalctl -b -k --no-pager 2>/dev/null \
+  | grep -oE 'usb[0-9]+-port[0-9]+: unable to enumerate USB device' \
+  | cut -d: -f1 | sort | uniq -c | awk '$1 >= 3 {print $2}')
+if (( ${#bad_ports[@]} )); then
+  read -rp "   These USB ports keep failing: ${bad_ports[*]}. Silence them? [y/N] " a
+  if [[ "$a" =~ ^[yY]$ ]]; then
+    rules=/etc/udev/rules.d/90-broken-usb-ports.rules
+    : | sudo tee "$rules" >/dev/null
+    for p in "${bad_ports[@]}"; do
+      bus=${p%%-port*}; hub="${bus#usb}-0:1.0"
+      echo "ACTION==\"bind\", SUBSYSTEM==\"usb\", KERNEL==\"$hub\", DRIVER==\"hub\", RUN+=\"/bin/sh -c 'echo 1 > /sys%p/$p/early_stop'\"" \
+        | sudo tee -a "$rules" >/dev/null
+      echo 1 | sudo tee "/sys/bus/usb/devices/$bus/$hub/$p/early_stop" >/dev/null
+    done
+    ok "silenced ${bad_ports[*]} (undo: delete $rules and reboot)"
+  fi
+else
+  ok "no broken USB ports found"
+fi
+
+# ---------------------------------------------------------------------------
 say "Done!"
 cat <<'EOF'
    Open a NEW terminal (Super+Enter) to load the prompt, suggestions and history.
