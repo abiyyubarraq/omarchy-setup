@@ -26,6 +26,8 @@ It asks for your password once (sudo) and is safe to re-run. When it finishes, *
 | **Keybindings** | `Super+N` quick note · `Super+Enter` opens terminal in `~/tmp` · close lid → sleep · `Super+Ctrl+Shift+K` on-screen keyboard · `Super+F`/`Super+Alt+F` swapped (full-width / full-screen) |
 | **Launcher** (`Super+Space`) | **Activity** (btop), **CLI Tools** (a scrollable cheat sheet of every tool), **WiFi Login** (fixes captive-portal pages that don't show), **Notes AI** (opens Claude Code in your notes folder) |
 | **Windows** | Browsers that Claude Code drives (Playwright MCP, Chrome DevTools MCP) open on workspace 5 without pulling your view there. Your own browser is not moved. Other windows can't steal focus either. |
+| **Read aloud** (optional) | select any text → `Super+Alt+R` reads it aloud, press again to stop. English = Kokoro (local, private), Indonesian = edge-tts (online). Picks the language by itself |
+| **Bar buttons** (optional) | left of the clock: dictation · on-screen keyboard · read aloud. Click to toggle, the icon lights up while it is on |
 | **Files (Nautilus)** | right-click → **Open in Terminal** (foot) and **Copy Path** |
 | **Defaults** | Chrome as browser, `.md` → VS Code, `.txt` → Text Editor (keeps unsaved text like Windows Notepad) |
 
@@ -40,7 +42,8 @@ config/
   atomic.omp.json     Oh My Posh theme
   cli-tools.md        the CLI cheat sheet
   menu-entries.jsonc  launcher entries
-bin/                  launcher scripts → ~/.local/bin
+bin/                  launcher scripts → ~/.local/bin (incl. read-aloud, bar-status)
+read-aloud/           read_aloud.py → ~/.local/share/read-aloud · config.toml → ~/.config/read-aloud
 nautilus/             right-click extensions → Files
 ```
 
@@ -53,11 +56,13 @@ Some things can't be scripted and are up to you after install:
 - **Notes AI** opens Claude Code in `~/Documents/Notes` (set `NOTES_DIR` to change). It needs Claude Code installed and logged in: `curl -fsSL https://claude.ai/install.sh | bash`.
 - **Laptop won't truly sleep on lid close** (fan stays on, battery drains): your laptop is using light `s2idle` sleep. If `cat /sys/power/mem_sleep` lists `deep`, the installer offers to switch to it (real suspend-to-RAM). Test that it wakes cleanly; revert by deleting `/etc/tmpfiles.d/deep-sleep.conf`.
 - **Sleep only locks the screen / Bluetooth missing after boot**: a broken USB port that keeps failing (`journalctl -k | grep "unable to enumerate"`) keeps the USB system busy, so suspend fails with "Device or resource busy" and Bluetooth can load hours late. The installer finds such ports and offers to set `early_stop` on them (the kernel then gives up on that port). It adds an initramfs early hook (runs before the disk password prompt) plus a fallback service that runs before udev. A udev rule is too late: udev itself gets stuck on the port. To revert: `sudo systemctl disable silence-broken-usb-ports`, delete `/etc/systemd/system/silence-broken-usb-ports.service`, `/etc/initcpio/{install,hooks}/silence-usb-ports` and `/etc/mkinitcpio.conf.d/zz-silence-usb-ports.conf`, then run `sudo limine-mkinitcpio`.
+- **Read aloud**: the optional step downloads the Kokoro model (~350 MB) into `~/.local/share/read-aloud`. Kokoro runs on the CPU: about 1.6–1.9× real time on an Intel laptop when the CPU is free, but it falls behind (gaps) while heavy jobs run. Then set `english_engine = "auto"` (or `"edge"`) in `~/.config/read-aloud/config.toml`. Indonesian always uses edge-tts, which sends the text to Microsoft. The Intel iGPU did not work (OpenVINO cannot run one Kokoro layer), so it stays on the CPU.
+- **Bar buttons** need their apps: dictation uses Omarchy's dictation (`omarchy-dictation`, voxtype), the keyboard button needs `wvkbd` (see above). Remove a button by deleting its block (`dictation`, `osk`, `readaloud`) from `centerBegin` in `~/.config/omarchy/shell.json`.
 - **Dual-boot clock** (if you also run Windows): `timedatectl set-local-rtc 1` so both OSes agree on the time.
 
 ## Undo
 
-Every file the installer changes is backed up next to it (`*.bak.<timestamp>`): `~/.bashrc`, `~/.config/hypr/bindings.lua`, `~/.config/hypr/hyprland.lua`, and the launcher menu. To drop the workspace-5 rule, delete the `require("hypr.automation-browsers")` line from `hyprland.lua`. Remove the appended blocks or restore a backup to revert.
+Every file the installer changes is backed up next to it (`*.bak.<timestamp>`): `~/.bashrc`, `~/.config/hypr/bindings.lua`, `~/.config/hypr/hyprland.lua`, `~/.config/omarchy/shell.json`, and the launcher menu. To drop read aloud, delete `~/.local/share/read-aloud`, `~/.config/read-aloud` and `~/.local/bin/read-aloud`. To drop the workspace-5 rule, delete the `require("hypr.automation-browsers")` line from `hyprland.lua`. Remove the appended blocks or restore a backup to revert.
 
 ## License
 

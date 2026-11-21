@@ -1,0 +1,14 @@
+# English engine:
+#   "kokoro" = local, private (default). Fast when the CPU is free, slow when heavy jobs run
+#   "auto"   = Kokoro, but Microsoft edge-tts when the CPU is busy
+#   "edge"   = always Microsoft edge-tts (online: the text is sent to Microsoft)
+# No internet with "edge"/"auto" → Kokoro is used.
+english_engine = "kokoro"
+kokoro_model = "kokoro-v1.0.onnx"        # or "kokoro-v1.0.int8.onnx" (smaller, ~15% faster, a bit less clean)
+kokoro_voice = "af_heart"                # others: af_bella, af_nicole, bf_emma, am_michael, bm_george
+kokoro_speed = 1.0                       # 0.8 slower · 1.2 faster
+
+# Indonesian always uses edge-tts (online). The text is sent to Microsoft.
+edge_voice_id = "id-ID-GadisNeural"      # or "id-ID-ArdiNeural" (male)
+edge_voice_en = "en-US-AvaMultilingualNeural"
+edge_rate = "+0%"                        # e.g. "-10%" slower, "+15%" faster

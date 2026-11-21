@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec "$HOME/.local/share/read-aloud/.venv/bin/python" "$HOME/.local/share/read-aloud/read_aloud.py" "$@"

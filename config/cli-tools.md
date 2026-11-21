@@ -47,6 +47,21 @@ Press `q` to quit this view. Arrow keys / `Space` to scroll.
 | `yq` | Same as jq but for YAML | `yq '.services' docker-compose.yml` |
 | `tldr` | Short examples for any command | `tldr tar` · `tldr ffmpeg` |
 
+## Read aloud (text to speech)
+
+| Tool | What it is | Try this |
+|---|---|---|
+| `Super + Alt + R` | Read the **selected** text aloud (web page, notes, PDF). Press again to **stop** | select text → `Super + Alt + R` |
+| `read-aloud` | Same from the terminal. Picks English or Indonesian by itself | `read-aloud say "hello"` · `read-aloud stop` |
+| `read-aloud file` | Read a whole file (markdown is cleaned first) | `read-aloud file README.md` |
+| config | Voice, speed, engine | `~/.config/read-aloud/config.toml` |
+
+- Top bar, left of the clock: 󰍬 dictation · 󰌌 on-screen keyboard · 󰗋 read aloud (click = start/stop, right-click = stop). An icon lights up while it is on.
+- Whole web page: open Reader mode first, then `Ctrl+A` → `Super + Alt + R` (reads only the article).
+- Nothing selected → it reads what you copied (`Ctrl+C`).
+- Voices: English = Kokoro (local, private; slow while heavy jobs run). Indonesian = edge-tts "Gadis" (online, text is sent to Microsoft).
+- Faster / slower: `edge_rate = "+15%"` / `"-10%"` · male Indonesian: `edge_voice_id = "id-ID-ArdiNeural"` · English via Microsoft when the CPU is busy: `english_engine = "auto"`.
+
 ---
 
 ### Handy keys (desktop)
@@ -58,5 +73,6 @@ Press `q` to quit this view. Arrow keys / `Space` to scroll.
 | `Super + N` | Quick note |
 | `Super + Ctrl + T` | Activity (btop) |
 | `Super + Ctrl + Shift + K` | On-screen keyboard |
+| `Super + Alt + R` | Read selected text aloud (again = stop) |
 
 _Edit this file: `~/.config/omarchy/cli-tools.md`_

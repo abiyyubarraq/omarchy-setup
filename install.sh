@@ -92,9 +92,9 @@ ok "git configured for delta"
 # ---------------------------------------------------------------------------
 say "8/12  Launcher scripts (~/.local/bin)"
 mkdir -p ~/.local/bin
-cp "$HERE"/bin/* ~/.local/bin/ && chmod +x ~/.local/bin/omarchy-terminal-tmp ~/.local/bin/cli-tools ~/.local/bin/wifi-login ~/.local/bin/notes-ai ~/.local/bin/omarchy-lid-suspend
+cp "$HERE"/bin/* ~/.local/bin/ && chmod +x ~/.local/bin/omarchy-terminal-tmp ~/.local/bin/cli-tools ~/.local/bin/wifi-login ~/.local/bin/notes-ai ~/.local/bin/omarchy-lid-suspend ~/.local/bin/read-aloud ~/.local/bin/bar-status
 cp "$HERE/config/cli-tools.md" ~/.config/omarchy/cli-tools.md 2>/dev/null
-ok "installed: omarchy-terminal-tmp, cli-tools, wifi-login, notes-ai"
+ok "installed: omarchy-terminal-tmp, cli-tools, wifi-login, notes-ai, read-aloud, bar-status"
 
 # ---------------------------------------------------------------------------
 say "9/12  Files (Nautilus) right-click: Open in Terminal + Copy Path"
@@ -214,6 +214,64 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+say "15/15  Optional: read aloud (text to speech) + bar buttons"
+# Kokoro (local) reads English, edge-tts (online) reads Indonesian. Super+Alt+R toggles.
+# Bar buttons left of the clock: dictation, on-screen keyboard, read aloud.
+read -rp "   Install read aloud (downloads ~350 MB voice model) and the bar buttons? [y/N] " a
+if [[ "$a" =~ ^[yY]$ ]]; then
+  RA=~/.local/share/read-aloud
+  mkdir -p "$RA" ~/.config/read-aloud
+  cp "$HERE/read-aloud/read_aloud.py" "$RA/"
+  [[ -f ~/.config/read-aloud/config.toml ]] || cp "$HERE/read-aloud/config.toml" ~/.config/read-aloud/
+  if command -v uv >/dev/null 2>&1; then
+    [[ -x "$RA/.venv/bin/python" ]] || uv venv -q --python 3.13 "$RA/.venv"
+    uv pip install -q --python "$RA/.venv/bin/python" kokoro-onnx soundfile edge-tts && ok "python packages installed"
+  else
+    warn "uv not found (step 3 installs it with mise); skipping the python packages"
+  fi
+  base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+  for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+    [[ -s "$RA/$f" ]] || curl -fL --progress-bar -o "$RA/$f" "$base/$f" || warn "could not download $f"
+  done
+  ok "Kokoro voice model ready"
+
+  BIND=~/.config/hypr/bindings.lua
+  if [[ -f "$BIND" ]] && ! grep -q "read-aloud" "$BIND"; then
+    cp "$BIND" "$BIND.bak.$(date +%s)"
+    printf '\n-- Read the selected text aloud (press again to stop)\no.bind("SUPER + ALT + R", "Read selection aloud", os.getenv("HOME") .. "/.local/bin/read-aloud")\n' >> "$BIND"
+    hyprctl reload >/dev/null 2>&1 || true
+  fi
+  ok "Super+Alt+R = read selected text aloud"
+
+  SHELLCFG=~/.config/omarchy/shell.json
+  [[ -f "$SHELLCFG" ]] || cp "${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json" "$SHELLCFG" 2>/dev/null
+  if [[ -f "$SHELLCFG" ]]; then
+    cp "$SHELLCFG" "$SHELLCFG.bak.$(date +%s)"
+    python3 - "$SHELLCFG" <<'PY'
+import json, sys
+path = sys.argv[1]
+cfg = json.load(open(path))
+section = cfg.setdefault("bar", {}).setdefault("layout", {}).setdefault("centerBegin", [])
+buttons = [
+    {"id": "dictation", "type": "command", "exec": "~/.local/bin/bar-status dictation", "interval": 2,
+     "onClick": "omarchy-dictation toggle"},
+    {"id": "osk", "type": "command", "exec": "~/.local/bin/bar-status keyboard", "interval": 3,
+     "onClick": "pkill wvkbd-mobintl || ~/.local/bin/wvkbd-mobintl -L 300"},
+    {"id": "readaloud", "type": "command", "exec": "~/.local/bin/bar-status tts", "interval": 2,
+     "onClick": "~/.local/bin/read-aloud", "onRightClick": "~/.local/bin/read-aloud stop"},
+]
+ids = {b["id"] for b in buttons}
+section[:] = buttons + [m for m in section if m.get("id") not in ids]
+json.dump(cfg, open(path, "w"), indent=2)
+open(path, "a").write("\n")
+PY
+    ok "bar buttons added (dictation · on-screen keyboard · read aloud)"
+  else
+    warn "no shell.json found; skipping the bar buttons"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 say "Done!"
 cat <<'EOF'
    Open a NEW terminal (Super+Enter) to load the prompt, suggestions and history.
@@ -227,4 +285,5 @@ cat <<'EOF'
      • Windows: Claude Code's automation browsers open on workspace 5
      • Launcher: Activity, CLI Tools (cheat sheet), WiFi Login, Notes AI
      • Files: right-click Open in Terminal + Copy Path
+     • Read aloud (if chosen): select text → Super+Alt+R · bar buttons for dictation, keyboard, read aloud
 EOF

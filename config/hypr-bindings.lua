@@ -22,6 +22,9 @@ o.bind("SUPER + N", "Quick note", "uwsm-app -- gnome-text-editor")
 hl.unbind("switch:on:Lid Switch")
 o.bind("switch:on:Lid Switch", nil, os.getenv("HOME") .. "/.local/bin/omarchy-lid-suspend", { locked = true })
 
+-- Read the selected text aloud (press again to stop). Installed by the read-aloud step.
+o.bind("SUPER + ALT + R", "Read selection aloud", os.getenv("HOME") .. "/.local/bin/read-aloud")
+
 -- Stop windows from stealing focus / pulling your view to their workspace
 -- (fixes Claude Code's browser jumping you to its workspace while you work elsewhere).
 hl.config({ misc = { focus_on_activate = false } })

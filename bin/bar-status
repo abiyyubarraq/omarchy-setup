@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Status JSON for the Omarchy bar command widgets: bar-status dictation|keyboard|tts
+case "$1" in
+  dictation)
+    s=$(voxtype status 2>/dev/null || echo off)
+    if [[ $s == recording || $s == transcribing ]]; then
+      printf '{"text":"󰍬","tooltip":"Dictation: %s (click to stop)","class":"active"}\n' "$s"
+    else
+      printf '{"text":"󰍬","tooltip":"Dictation (click to start / stop, or hold F9)","class":"idle"}\n'
+    fi ;;
+  keyboard)
+    if pgrep -x wvkbd-mobintl >/dev/null; then
+      echo '{"text":"󰌌","tooltip":"On-screen keyboard: on (click to hide)","class":"active"}'
+    else
+      echo '{"text":"󰌌","tooltip":"On-screen keyboard (click to show)","class":"idle"}'
+    fi ;;
+  tts)
+    s=$(cat "${XDG_RUNTIME_DIR:-/tmp}/read-aloud.state" 2>/dev/null || echo idle)
+    if [[ $s == reading* ]]; then
+      printf '{"text":"󰗋","tooltip":"Read aloud: %s (click to stop)","class":"active"}\n' "$s"
+    else
+      echo '{"text":"󰗋","tooltip":"Read aloud: select text, then click (or Super+Alt+R)","class":"idle"}'
+    fi ;;
+esac
