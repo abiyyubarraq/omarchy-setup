@@ -28,6 +28,8 @@ It asks for your password once (sudo) and is safe to re-run. When it finishes, *
 | **Windows** | Browsers that Claude Code drives (Playwright MCP, Chrome DevTools MCP) open on workspace 5 without pulling your view there. Your own browser is not moved. Other windows can't steal focus either. |
 | **Read aloud** (optional) | select any text → `Super+Alt+R` reads it aloud, press again to stop. English = Kokoro (local, private), Indonesian = edge-tts (online). Picks the language by itself |
 | **Bar buttons** (optional) | left of the clock: dictation · on-screen keyboard · read aloud. Click to toggle, the icon lights up while it is on |
+| **herdr** | tmux-like keys (`Ctrl+Space` prefix), sidebar collapsed, ask before close, system toasts + sound, `Alt+Enter` left free so Claude Code can add a new line. Also installs the herdr agent integration for Claude Code / opencode if they are installed |
+| **Wi-Fi panel** | right-click a saved network (or press `m` on it) → **Show password** (click it to copy) and **Forget network**, also for the network you are on |
 | **Files (Nautilus)** | right-click → **Open in Terminal** (foot) and **Copy Path** |
 | **Defaults** | Chrome as browser, `.md` → VS Code, `.txt` → Text Editor (keeps unsaved text like Windows Notepad) |
 
@@ -38,11 +40,13 @@ install.sh            one-command installer (idempotent)
 config/
   hypr-bindings.lua   keybinding customizations (appended to your bindings.lua)
   hypr-automation-browsers.lua  automation browsers → workspace 5 (→ ~/.config/hypr/)
+  herdr/config.toml   herdr settings (→ ~/.config/herdr/)
+  network-panel.patch the Wi-Fi panel menu, applied to a clone of omarchy.network
   bashrc-additions.sh shell setup (appended to ~/.bashrc)
   atomic.omp.json     Oh My Posh theme
   cli-tools.md        the CLI cheat sheet
   menu-entries.jsonc  launcher entries
-bin/                  launcher scripts → ~/.local/bin (incl. read-aloud, bar-status)
+bin/                  launcher scripts → ~/.local/bin (incl. read-aloud, bar-status, wifi-password)
 read-aloud/           read_aloud.py → ~/.local/share/read-aloud · config.toml → ~/.config/read-aloud
 nautilus/             right-click extensions → Files
 ```
@@ -67,3 +71,4 @@ Every file the installer changes is backed up next to it (`*.bak.<timestamp>`): 
 ## License
 
 MIT — use freely.
+- **Wi-Fi panel menu** lives in your own copy of the panel (`~/.config/omarchy/plugins/<user>.network`), so it will not get Omarchy's later fixes to that panel. To go back to the stock panel, change `<user>.network` to `omarchy.network` in `~/.config/omarchy/shell.json`.

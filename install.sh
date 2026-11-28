@@ -92,9 +92,9 @@ ok "git configured for delta"
 # ---------------------------------------------------------------------------
 say "8/12  Launcher scripts (~/.local/bin)"
 mkdir -p ~/.local/bin
-cp "$HERE"/bin/* ~/.local/bin/ && chmod +x ~/.local/bin/omarchy-terminal-tmp ~/.local/bin/cli-tools ~/.local/bin/wifi-login ~/.local/bin/notes-ai ~/.local/bin/omarchy-lid-suspend ~/.local/bin/read-aloud ~/.local/bin/bar-status
+cp "$HERE"/bin/* ~/.local/bin/ && chmod +x ~/.local/bin/omarchy-terminal-tmp ~/.local/bin/cli-tools ~/.local/bin/wifi-login ~/.local/bin/notes-ai ~/.local/bin/omarchy-lid-suspend ~/.local/bin/read-aloud ~/.local/bin/bar-status ~/.local/bin/wifi-password
 cp "$HERE/config/cli-tools.md" ~/.config/omarchy/cli-tools.md 2>/dev/null
-ok "installed: omarchy-terminal-tmp, cli-tools, wifi-login, notes-ai, read-aloud, bar-status"
+ok "installed: omarchy-terminal-tmp, cli-tools, wifi-login, notes-ai, read-aloud, bar-status, wifi-password"
 
 # ---------------------------------------------------------------------------
 say "9/12  Files (Nautilus) right-click: Open in Terminal + Copy Path"
@@ -272,6 +272,46 @@ PY
 fi
 
 # ---------------------------------------------------------------------------
+say "16/16  Wi-Fi panel: right-click a saved network → Show password / Forget"
+# Clone the stock Wi-Fi panel and apply our patch, so a new machine gets the
+# current Omarchy panel plus the menu. If Omarchy changed the panel and the
+# patch no longer fits, keep the stock panel.
+PLUGIN=~/.config/omarchy/plugins/$USER.network
+if [[ -d "$PLUGIN" ]] && grep -q "toggleRowMenu" "$PLUGIN/Panel.qml" 2>/dev/null; then
+  ok "Wi-Fi menu already installed"
+elif [[ -d "$PLUGIN" ]]; then
+  warn "$PLUGIN already exists (your own changes?); skipping"
+elif omarchy plugin clone omarchy.network >/dev/null 2>&1; then
+  if patch -s -p1 -d "$PLUGIN" < "$HERE/config/network-panel.patch"; then
+    ok "Wi-Fi menu installed (right-click a saved network, or press m on it)"
+  else
+    sed -i "s/\"$USER.network\"/\"omarchy.network\"/" ~/.config/omarchy/shell.json
+    rm -rf "$PLUGIN"
+    warn "the patch does not fit this Omarchy version; kept the stock Wi-Fi panel"
+  fi
+else
+  warn "could not clone omarchy.network; skipping"
+fi
+
+# ---------------------------------------------------------------------------
+say "17/17  herdr (terminal workspace manager) settings"
+if command -v herdr >/dev/null 2>&1; then
+  mkdir -p ~/.config/herdr
+  if ! cmp -s "$HERE/config/herdr/config.toml" ~/.config/herdr/config.toml; then
+    [[ -f ~/.config/herdr/config.toml ]] && cp ~/.config/herdr/config.toml ~/.config/herdr/config.toml.bak.$(date +%s)
+    cp "$HERE/config/herdr/config.toml" ~/.config/herdr/config.toml
+    herdr server reload-config >/dev/null 2>&1 || true
+  fi
+  ok "herdr config installed (Alt+Enter left free for new lines in Claude Code)"
+  for agent in claude opencode; do
+    command -v "$agent" >/dev/null 2>&1 && herdr integration install "$agent" >/dev/null 2>&1 \
+      && ok "herdr integration: $agent"
+  done
+else
+  warn "herdr not found; skipping"
+fi
+
+# ---------------------------------------------------------------------------
 say "Done!"
 cat <<'EOF'
    Open a NEW terminal (Super+Enter) to load the prompt, suggestions and history.
@@ -285,5 +325,7 @@ cat <<'EOF'
      • Windows: Claude Code's automation browsers open on workspace 5
      • Launcher: Activity, CLI Tools (cheat sheet), WiFi Login, Notes AI
      • Files: right-click Open in Terminal + Copy Path
+     • herdr: your keybindings and UI settings
+     • Wi-Fi panel: right-click a saved network → Show password / Forget
      • Read aloud (if chosen): select text → Super+Alt+R · bar buttons for dictation, keyboard, read aloud
 EOF

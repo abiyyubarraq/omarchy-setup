@@ -1,0 +1,189 @@
+--- a/Panel.qml
++++ b/Panel.qml
+@@ -21,6 +21,7 @@
+   function close() {
+     root.controller.hide()
+     cancelPasswordPrompt()
++    closeRowMenu()
+   }
+ 
+   function cancelPasswordPrompt() {
+@@ -907,6 +908,48 @@
+     runNetworkAction("forget", net ? networkForSsid(net.ssid) : null, function(network) { network.forget() })
+   }
+ 
++  // Right-click menu on a known network row. The saved password is read only
++  // when the user asks for it, and dropped again when the menu closes.
++  property string menuSsid: ""
++  property string revealedPassword: ""
++  property string revealError: ""
++
++  function toggleRowMenu(ssid) {
++    if (menuSsid === ssid) { closeRowMenu(); return }
++    closeRowMenu()
++    cancelPasswordPrompt()
++    menuSsid = ssid
++  }
++
++  function closeRowMenu() {
++    menuSsid = ""
++    revealedPassword = ""
++    revealError = ""
++    if (savedPasswordProc.running) savedPasswordProc.running = false
++  }
++
++  function showSavedPassword() {
++    if (menuSsid === "" || savedPasswordProc.running) return
++    revealError = ""
++    savedPasswordProc.ssid = menuSsid
++    savedPasswordProc.command = ["bash", "-c", "exec \"$HOME/.local/bin/wifi-password\" \"$1\"", "wifi-password", menuSsid]
++    savedPasswordProc.running = true
++  }
++
++  // The `ssid` check drops output from a lookup started for another row.
++  Process {
++    id: savedPasswordProc
++    property string ssid: ""
++    stdout: StdioCollector {
++      waitForEnd: true
++      onStreamFinished: if (savedPasswordProc.ssid === root.menuSsid) root.revealedPassword = String(text || "").replace(/\n$/, "")
++    }
++    stderr: StdioCollector {
++      waitForEnd: true
++      onStreamFinished: if (savedPasswordProc.ssid === root.menuSsid) root.revealError = String(text || "").trim()
++    }
++  }
++
+   implicitWidth: button.implicitWidth
+   implicitHeight: button.implicitHeight
+ 
+@@ -1218,6 +1261,10 @@
+       onTextKey: function(t) {
+         if (t === "r" || t === "R") root.refresh()
+         else if (t === "w" || t === "W") root.toggleNetwork()
++        else if ((t === "m" || t === "M") && root.focusSection === "wifi") {
++          var net = root.wifiNetworks[root.selectedIndex]
++          if (net && net.known) root.toggleRowMenu(net.ssid)
++        }
+       }
+ 
+     Column {
+@@ -1787,6 +1834,7 @@
+     readonly property bool isBusy: root.actionKind !== "" && root.actionSsid === (net ? net.ssid : "")
+     readonly property bool isFailed: root.failureReason !== "" && root.failureSsid === (net ? net.ssid : "")
+     readonly property bool isPasswordOpen: root.passwordSsid !== "" && root.passwordSsid === (net ? net.ssid : "")
++    readonly property bool isMenuOpen: isKnown && !isPasswordOpen && root.menuSsid !== "" && root.menuSsid === (net ? net.ssid : "")
+ 
+     function submitCredentials() {
+       if (!net || root.busy || root.passwordText.length === 0) return
+@@ -1835,7 +1883,9 @@
+       return Qt.darker(root.bar.foreground, 1.5)
+     }
+ 
+-    implicitHeight: rowBody.implicitHeight + (isPasswordOpen ? passwordPanel.implicitHeight + Style.spacing.md : 0)
++    implicitHeight: rowBody.implicitHeight
++      + (isPasswordOpen ? passwordPanel.implicitHeight + Style.spacing.md : 0)
++      + (isMenuOpen ? menuPanel.implicitHeight + Style.spacing.md : 0)
+ 
+     MouseArea {
+       id: rowMouse
+@@ -1844,7 +1894,7 @@
+       anchors.top: parent.top
+       height: rowBody.implicitHeight
+       hoverEnabled: true
+-      acceptedButtons: Qt.LeftButton
++      acceptedButtons: Qt.LeftButton | Qt.RightButton
+       cursorShape: Qt.PointingHandCursor
+       enabled: !root.busy
+ 
+@@ -1853,8 +1903,13 @@
+       // subsequent j/k pick up from this row).
+       onContainsMouseChanged: if (containsMouse) { root.cursorActive = true; root.focusSection = "wifi"; root.selectedIndex = row.index; root.wifiActionFocused = false }
+ 
+-      onClicked: {
++      onClicked: function(mouse) {
+         if (!row.net) return
++        if (mouse.button === Qt.RightButton) {
++          if (row.isKnown) root.toggleRowMenu(row.net.ssid)
++          return
++        }
++        root.closeRowMenu()
+         // Resync cursor in case keyboard nav moved it away while the mouse
+         // stayed parked on this row — the click target is unambiguously here.
+         root.cursorActive = true
+@@ -1981,6 +2036,75 @@
+         }
+       }
+     }
++
++    Item {
++      id: menuPanel
++      visible: row.isMenuOpen
++      anchors.left: parent.left
++      anchors.right: parent.right
++      anchors.top: rowMouse.bottom
++      anchors.leftMargin: Style.space(10)
++      anchors.rightMargin: Style.space(10)
++      anchors.topMargin: Style.space(4)
++      implicitHeight: menuLayout.implicitHeight + Style.spacing.rowGap
++      height: implicitHeight
++
++      RowLayout {
++        id: menuLayout
++        anchors.left: parent.left
++        anchors.right: parent.right
++        anchors.top: parent.top
++        spacing: Style.space(6)
++
++        Button {
++          visible: root.revealedPassword === ""
++          Layout.fillWidth: true
++          enabled: row.requiresCredentials && !row.isEnterprise && !savedPasswordProc.running && root.revealError === ""
++          text: root.revealError !== "" ? root.revealError
++            : (savedPasswordProc.running ? "Reading…"
++            : (row.requiresCredentials && !row.isEnterprise ? "Show password" : "No password"))
++          iconText: "󰈈"
++          fontSize: Style.font.bodySmall
++          foreground: root.bar.foreground
++          fontFamily: root.bar.fontFamily
++          verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
++          bordered: true
++          onClicked: root.showSavedPassword()
++        }
++
++        Button {
++          visible: root.revealedPassword !== ""
++          Layout.fillWidth: true
++          leftAlign: true
++          text: root.revealedPassword
++          iconText: "󰆏"
++          tooltipText: Commons.I18n.t("network.copyToClipboard")
++          fontSize: Style.font.bodySmall
++          foreground: root.bar.foreground
++          fontFamily: root.bar.fontFamily
++          verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
++          bordered: true
++          onClicked: root.copyToClipboard(root.revealedPassword)
++        }
++
++        Button {
++          text: Commons.I18n.t("network.forgetNetwork")
++          iconText: "󰅙"
++          fontSize: Style.font.bodySmall
++          foreground: root.bar.urgent
++          accent: root.bar.urgent
++          fontFamily: root.bar.fontFamily
++          verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
++          bordered: true
++          enabled: row.isKnown && !root.busy
++          onClicked: {
++            var net = row.net
++            root.closeRowMenu()
++            if (net) root.forget(net)
++          }
++        }
++      }
++    }
+ 
+     Timer {
+       id: failureTimer
