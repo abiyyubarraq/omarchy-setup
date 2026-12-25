@@ -12,6 +12,19 @@ say() { printf "\n\033[1;36m==> %s\033[0m\n" "$*"; }
 ok()  { printf "   \033[32m✓\033[0m %s\n" "$*"; }
 warn(){ printf "   \033[33m!\033[0m %s\n" "$*"; }
 
+# Copy a file; if a different version is already there, back it up first.
+put() {
+  local src="$1" dst="$2"
+  [[ -d "$dst" ]] && dst="${dst%/}/$(basename "$src")"
+  cmp -s "$src" "$dst" && return 0
+  if [[ -e "$dst" ]]; then
+    local bak="$dst.bak.$(date +%s)"
+    cp -p "$dst" "$bak" || return 1
+    warn "replaced $dst (old version: $bak)"
+  fi
+  cp "$src" "$dst"
+}
+
 if ! command -v omarchy >/dev/null 2>&1; then
   warn "This does not look like an Omarchy system. Continue anyway? (Ctrl+C to stop)"; sleep 3
 fi
@@ -65,18 +78,20 @@ fi
 # ---------------------------------------------------------------------------
 say "5/12  Prompt theme (Oh My Posh, atomic)"
 mkdir -p ~/.config/oh-my-posh
-cp "$HERE/config/atomic.omp.json" ~/.config/oh-my-posh/ && ok "atomic theme installed"
+put "$HERE/config/atomic.omp.json" ~/.config/oh-my-posh/atomic.omp.json && ok "atomic theme installed"
 
 # ---------------------------------------------------------------------------
 say "6/12  Shell additions (~/.bashrc)"
 MARK="# ---- omarchy-setup additions (START) ----"
-if ! grep -qF "$MARK" ~/.bashrc 2>/dev/null; then
+if grep -qF "$MARK" ~/.bashrc 2>/dev/null; then
+  ok "shell additions already present"
+elif grep -qE '^[^#]*(blesh/ble\.sh|oh-my-posh init|atuin init)' ~/.bashrc 2>/dev/null; then
+  warn "~/.bashrc already sets up ble.sh, oh-my-posh or atuin by hand; not adding it twice"
+else
   cp ~/.bashrc ~/.bashrc.bak.$(date +%s) 2>/dev/null
   printf "\n" >> ~/.bashrc
   cat "$HERE/config/bashrc-additions.sh" >> ~/.bashrc
   ok "appended shell setup (ble.sh, oh-my-posh, atuin, yazi)"
-else
-  ok "shell additions already present"
 fi
 
 # ---------------------------------------------------------------------------
@@ -92,39 +107,50 @@ ok "git configured for delta"
 # ---------------------------------------------------------------------------
 say "8/12  Launcher scripts (~/.local/bin)"
 mkdir -p ~/.local/bin
-cp "$HERE"/bin/* ~/.local/bin/ && chmod +x ~/.local/bin/omarchy-terminal-tmp ~/.local/bin/cli-tools ~/.local/bin/wifi-login ~/.local/bin/notes-ai ~/.local/bin/omarchy-lid-suspend ~/.local/bin/read-aloud ~/.local/bin/bar-status ~/.local/bin/wifi-password
-cp "$HERE/config/cli-tools.md" ~/.config/omarchy/cli-tools.md 2>/dev/null
+for f in "$HERE"/bin/*; do put "$f" ~/.local/bin/; done
+chmod +x ~/.local/bin/omarchy-terminal-tmp ~/.local/bin/cli-tools ~/.local/bin/wifi-login ~/.local/bin/notes-ai ~/.local/bin/omarchy-lid-suspend ~/.local/bin/read-aloud ~/.local/bin/bar-status ~/.local/bin/wifi-password
+put "$HERE/config/cli-tools.md" ~/.config/omarchy/cli-tools.md
 ok "installed: omarchy-terminal-tmp, cli-tools, wifi-login, notes-ai, read-aloud, bar-status, wifi-password"
 
 # ---------------------------------------------------------------------------
 say "9/12  Files (Nautilus) right-click: Open in Terminal + Copy Path"
 mkdir -p ~/.local/share/nautilus-python/extensions
-cp "$HERE"/nautilus/*.py ~/.local/share/nautilus-python/extensions/ && ok "nautilus extensions installed (restart Files)"
+for f in "$HERE"/nautilus/*.py; do put "$f" ~/.local/share/nautilus-python/extensions/; done
+ok "nautilus extensions installed (restart Files)"
 
 # ---------------------------------------------------------------------------
 say "10/12  Launcher menu entries (Activity, CLI Tools, WiFi Login, Notes AI)"
 EXT=~/.config/omarchy/extensions/omarchy-menu.jsonc
 mkdir -p "$(dirname "$EXT")"
 [[ -f "$EXT" ]] || printf '{\n}\n' > "$EXT"
-python3 - "$EXT" "$HERE/config/menu-entries.jsonc" <<'PY'
-import sys, re, json
+if python3 - "$EXT" "$HERE/config/menu-entries.jsonc" <<'PY'
+import sys, re, json, shutil, time
 ext, add = sys.argv[1], sys.argv[2]
-def strip(t): return re.sub(r'//[^\n]*','',t)
-cur = strip(open(ext).read()).strip() or "{}"
-try: cur = json.loads(cur)
-except Exception: cur = {}
-new = json.loads(strip(open(add).read()))
-cur.update(new)
-open(ext,"w").write(json.dumps(cur, ensure_ascii=False, indent=2)+"\n")
-print("merged", len(new), "entries")
+STRING = r'"(?:\\.|[^"\\])*"'
+def load(path):
+    keep_strings = lambda m: m[0] if m[0][0] == '"' else ""
+    text = re.sub(STRING + r'|//[^\n]*|/\*.*?\*/', keep_strings, open(path).read(), flags=re.S)
+    text = re.sub(STRING + r'|,(?=\s*[}\]])', keep_strings, text)
+    return json.loads(text.strip() or "{}")
+try: cur = load(ext)
+except ValueError as e: sys.exit(f"   {ext}: {e}")
+new = load(add)
+if any(cur.get(k) != v for k, v in new.items()):
+    shutil.copy2(ext, f"{ext}.bak.{int(time.time())}")
+    cur.update(new)
+    open(ext, "w").write(json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
 PY
-omarchy menu refresh 2>/dev/null || true
-ok "menu entries added"
+then
+  omarchy menu refresh 2>/dev/null || true
+  ok "menu entries added"
+else
+  warn "could not read the launcher menu file; left it unchanged"
+fi
 
 # ---------------------------------------------------------------------------
 say "11/12  Keybindings + window rules (~/.config/hypr)"
 BIND=~/.config/hypr/bindings.lua
-if [[ -f "$BIND" ]] && ! grep -q "omarchy-setup keybinding customizations" "$BIND"; then
+if [[ -f "$BIND" ]] && ! grep -qE "omarchy-setup keybinding customizations|^[^-]*omarchy-terminal-tmp" "$BIND"; then
   cp "$BIND" "$BIND.bak.$(date +%s)"
   printf "\n" >> "$BIND"
   cat "$HERE/config/hypr-bindings.lua" >> "$BIND"
@@ -135,7 +161,7 @@ else
 fi
 
 # Browsers driven by Claude Code (Playwright / Chrome DevTools MCP) open on workspace 5
-cp "$HERE/config/hypr-automation-browsers.lua" ~/.config/hypr/automation-browsers.lua
+put "$HERE/config/hypr-automation-browsers.lua" ~/.config/hypr/automation-browsers.lua
 HYPR=~/.config/hypr/hyprland.lua
 if [[ -f "$HYPR" ]] && ! grep -qF 'require("hypr.automation-browsers")' "$HYPR"; then
   cp "$HYPR" "$HYPR.bak.$(date +%s)"
@@ -221,7 +247,7 @@ read -rp "   Install read aloud (downloads ~350 MB voice model) and the bar butt
 if [[ "$a" =~ ^[yY]$ ]]; then
   RA=~/.local/share/read-aloud
   mkdir -p "$RA" ~/.config/read-aloud
-  cp "$HERE/read-aloud/read_aloud.py" "$RA/"
+  put "$HERE/read-aloud/read_aloud.py" "$RA/"
   [[ -f ~/.config/read-aloud/config.toml ]] || cp "$HERE/read-aloud/config.toml" ~/.config/read-aloud/
   if command -v uv >/dev/null 2>&1; then
     [[ -x "$RA/.venv/bin/python" ]] || uv venv -q --python 3.13 "$RA/.venv"
@@ -256,7 +282,7 @@ buttons = [
     {"id": "dictation", "type": "command", "exec": "~/.local/bin/bar-status dictation", "interval": 2,
      "onClick": "omarchy-dictation toggle"},
     {"id": "osk", "type": "command", "exec": "~/.local/bin/bar-status keyboard", "interval": 3,
-     "onClick": "pkill wvkbd-mobintl || ~/.local/bin/wvkbd-mobintl -L 300"},
+     "onClick": "pkill wvkbd-mobintl || PATH=~/.local/bin:$PATH wvkbd-mobintl -L 300"},
     {"id": "readaloud", "type": "command", "exec": "~/.local/bin/bar-status tts", "interval": 2,
      "onClick": "~/.local/bin/read-aloud", "onRightClick": "~/.local/bin/read-aloud stop"},
 ]

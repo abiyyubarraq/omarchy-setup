@@ -2,7 +2,7 @@
 -- The installer appends this to ~/.config/hypr/bindings.lua
 
 -- On-screen keyboard (wvkbd) toggle
-o.bind("SUPER + CTRL + SHIFT + K", "On-screen keyboard", "pkill wvkbd-mobintl || ~/.local/bin/wvkbd-mobintl -L 300")
+o.bind("SUPER + CTRL + SHIFT + K", "On-screen keyboard", "pkill wvkbd-mobintl || PATH=~/.local/bin:$PATH wvkbd-mobintl -L 300")
 
 -- Swap: SUPER+F = full width, SUPER+ALT+F = full screen
 hl.unbind("SUPER + F")

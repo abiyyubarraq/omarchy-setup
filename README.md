@@ -9,7 +9,7 @@ It adds handy terminal tools, a nicer prompt, quality-of-life keybindings, launc
 On a fresh Omarchy machine:
 
 ```bash
-git clone https://github.com/<your-user>/omarchy-setup.git ~/omarchy-setup
+git clone https://github.com/abiyyubarraq/omarchy-setup.git ~/omarchy-setup
 cd ~/omarchy-setup
 ./install.sh
 ```
@@ -62,13 +62,13 @@ Some things can't be scripted and are up to you after install:
 - **Sleep only locks the screen / Bluetooth missing after boot**: a broken USB port that keeps failing (`journalctl -k | grep "unable to enumerate"`) keeps the USB system busy, so suspend fails with "Device or resource busy" and Bluetooth can load hours late. The installer finds such ports and offers to set `early_stop` on them (the kernel then gives up on that port). It adds an initramfs early hook (runs before the disk password prompt) plus a fallback service that runs before udev. A udev rule is too late: udev itself gets stuck on the port. To revert: `sudo systemctl disable silence-broken-usb-ports`, delete `/etc/systemd/system/silence-broken-usb-ports.service`, `/etc/initcpio/{install,hooks}/silence-usb-ports` and `/etc/mkinitcpio.conf.d/zz-silence-usb-ports.conf`, then run `sudo limine-mkinitcpio`.
 - **Read aloud**: the optional step downloads the Kokoro model (~350 MB) into `~/.local/share/read-aloud`. Kokoro runs on the CPU: about 1.6–1.9× real time on an Intel laptop when the CPU is free, but it falls behind (gaps) while heavy jobs run. Then set `english_engine = "auto"` (or `"edge"`) in `~/.config/read-aloud/config.toml`. Indonesian always uses edge-tts, which sends the text to Microsoft. The Intel iGPU did not work (OpenVINO cannot run one Kokoro layer), so it stays on the CPU.
 - **Bar buttons** need their apps: dictation uses Omarchy's dictation (`omarchy-dictation`, voxtype), the keyboard button needs `wvkbd` (see above). Remove a button by deleting its block (`dictation`, `osk`, `readaloud`) from `centerBegin` in `~/.config/omarchy/shell.json`.
+- **Wi-Fi panel menu** lives in your own copy of the panel (`~/.config/omarchy/plugins/<user>.network`), so it will not get Omarchy's later fixes to that panel. To go back to the stock panel, change `<user>.network` to `omarchy.network` in `~/.config/omarchy/shell.json`.
 - **Dual-boot clock** (if you also run Windows): `timedatectl set-local-rtc 1` so both OSes agree on the time.
 
 ## Undo
 
-Every file the installer changes is backed up next to it (`*.bak.<timestamp>`): `~/.bashrc`, `~/.config/hypr/bindings.lua`, `~/.config/hypr/hyprland.lua`, `~/.config/omarchy/shell.json`, and the launcher menu. To drop read aloud, delete `~/.local/share/read-aloud`, `~/.config/read-aloud` and `~/.local/bin/read-aloud`. To drop the workspace-5 rule, delete the `require("hypr.automation-browsers")` line from `hyprland.lua`. Remove the appended blocks or restore a backup to revert.
+Every file the installer changes is backed up next to it (`*.bak.<timestamp>`), including scripts and themes it replaces: `~/.bashrc`, `~/.config/hypr/bindings.lua`, `~/.config/hypr/hyprland.lua`, `~/.config/omarchy/shell.json`, and the launcher menu. To drop read aloud, delete `~/.local/share/read-aloud`, `~/.config/read-aloud` and `~/.local/bin/read-aloud`. To drop the workspace-5 rule, delete the `require("hypr.automation-browsers")` line from `hyprland.lua`. Remove the appended blocks or restore a backup to revert.
 
 ## License
 
 MIT — use freely.
-- **Wi-Fi panel menu** lives in your own copy of the panel (`~/.config/omarchy/plugins/<user>.network`), so it will not get Omarchy's later fixes to that panel. To go back to the stock panel, change `<user>.network` to `omarchy.network` in `~/.config/omarchy/shell.json`.
